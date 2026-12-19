@@ -1,5 +1,5 @@
 /**
- * Download tracking tools for Firefox DevTools MCP
+ * Download tracking tools for Firefox MCP
  * Surfaces BiDi download events and controls download behavior
  */
 
@@ -69,7 +69,7 @@ export const setDownloadBehaviorTool = {
       downloadFolder: {
         type: 'string',
         description:
-          "Path to the folder where downloads should be stored, created if missing. Only used for behavior='allowed', where it defaults to ~/.firefox-devtools-mcp/output/downloads. Relative paths resolve against the current working directory.",
+          "Path to the folder where downloads should be stored, created if missing. Only used for behavior='allowed', where it defaults to ~/.firefox-mcp/output/downloads. Relative paths resolve against the current working directory.",
       },
     },
     required: ['behavior'],
@@ -110,7 +110,8 @@ export const handleListDownloads = defineToolHandler<typeof listDownloadsTool>(
       return `[${d.status}] ${d.suggestedFilename || d.url}${where}`;
     });
     return successResponse(lines.join('\n'));
-  }
+  },
+  false
 );
 
 export const handleClearDownloads = defineToolHandler<typeof clearDownloadsTool>(
@@ -119,7 +120,8 @@ export const handleClearDownloads = defineToolHandler<typeof clearDownloadsTool>
     const firefox = await getFirefox();
     firefox.clearDownloads();
     return successResponse('Downloads cleared.');
-  }
+  },
+  false
 );
 
 export const handleSetDownloadBehavior = defineToolHandler<typeof setDownloadBehaviorTool>(
@@ -148,7 +150,8 @@ export const handleSetDownloadBehavior = defineToolHandler<typeof setDownloadBeh
 
     await firefox.setDownloadBehavior(behavior);
     return successResponse(`Download behavior set to '${behavior}'.`);
-  }
+  },
+  false
 );
 
 export const module = defineModule({

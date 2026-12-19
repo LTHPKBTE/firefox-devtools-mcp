@@ -54,7 +54,7 @@ export const takeSnapshotTool = {
       saveTo: {
         type: ['boolean', 'string'],
         description:
-          'Save the complete snapshot text to a file (ignores maxLines) instead of returning it inline. Pass a file path, an existing directory (generated file inside), or true (generated file under ~/.firefox-devtools-mcp/output/). Relative paths resolve against the current working directory.',
+          'Save the complete snapshot text to a file (ignores maxLines) instead of returning it inline. Pass a file path, an existing directory (generated file inside), or true (generated file under ~/.firefox-mcp/output/). Relative paths resolve against the current working directory.',
       },
       preview: {
         type: 'number',
@@ -80,6 +80,36 @@ export const resolveUidToSelectorTool = {
       },
     },
     required: ['uid'],
+  },
+} as const satisfies ToolDefinition;
+
+export const waitForTool = {
+  name: 'wait_for',
+  description:
+    'Wait until text or an element matching a CSS selector is visible, or with gone until it disappears. Also searches open shadow roots and same-origin iframes.',
+  annotations: {
+    readOnlyHint: true,
+  },
+  inputSchema: {
+    type: 'object',
+    properties: {
+      text: {
+        type: 'string',
+        description: 'Visible text to wait for',
+      },
+      selector: {
+        type: 'string',
+        description: 'CSS selector to wait for',
+      },
+      gone: {
+        type: 'boolean',
+        description: 'Wait until it disappears (default: false)',
+      },
+      timeout: {
+        type: 'number',
+        description: 'Timeout in ms (default: 5000, max: 30000)',
+      },
+    },
   },
 } as const satisfies ToolDefinition;
 
@@ -207,7 +237,8 @@ export const handleTakeSnapshot = defineToolHandler<typeof takeSnapshotTool>(
           'The page may not be fully loaded or accessible.'
       );
     }
-  }
+  },
+  false
 );
 
 export const handleResolveUidToSelector = defineToolHandler<typeof resolveUidToSelectorTool>(
@@ -227,6 +258,39 @@ export const handleResolveUidToSelector = defineToolHandler<typeof resolveUidToS
     } catch (error) {
       throw handleUidError(error as Error, uid);
     }
+  },
+  false
+);
+
+const MAX_WAIT_TIMEOUT = 30000;
+
+export const handleWaitFor = defineToolHandler<typeof waitForTool>(
+  async function handleWaitFor(args): Promise<McpToolResponse> {
+    const { text, selector, gone = false, timeout = 5000 } = args ?? {};
+    if (text === undefined && selector === undefined) {
+      throw new Error('text or selector parameter is required');
+    }
+    if (text !== undefined && selector !== undefined) {
+      throw new Error('Pass either text or selector, not both');
+    }
+    if (text === '') {
+      throw new Error('text parameter must be a non-empty string');
+    }
+    if (selector === '') {
+      throw new Error('selector parameter must be a non-empty string');
+    }
+
+    const { getFirefox } = await import('../index.js');
+    const firefox = await getFirefox();
+
+    const waited = await firefox.waitFor({
+      text,
+      selector,
+      gone,
+      timeout: Math.min(Math.max(0, timeout), MAX_WAIT_TIMEOUT),
+    });
+    const target = selector ?? `"${text}"`;
+    return successResponse(`${target} ${gone ? 'disappeared' : 'appeared'} after ${waited} ms`);
   }
 );
 
@@ -238,7 +302,8 @@ export const handleClearSnapshot = defineToolHandler<typeof clearSnapshotTool>(
     await firefox.clearSnapshot();
 
     return successResponse('🧹 Snapshot cleared');
-  }
+  },
+  false
 );
 
 export const module = defineModule({
@@ -247,6 +312,7 @@ export const module = defineModule({
   tools: [
     [takeSnapshotTool, handleTakeSnapshot],
     [resolveUidToSelectorTool, handleResolveUidToSelector],
+    [waitForTool, handleWaitFor],
     [clearSnapshotTool, handleClearSnapshot],
   ],
 });

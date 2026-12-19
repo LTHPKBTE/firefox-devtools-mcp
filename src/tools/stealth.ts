@@ -109,7 +109,8 @@ export const handleGetStealthStatus = defineToolHandler<typeof getStealthStatusT
     }
     const status = getModuleStatus(modulePath);
     return successResponse([...describeStatus(status), '', fingerprintNote].join('\n'));
-  }
+  },
+  false
 );
 
 // ============================================================================
@@ -153,7 +154,8 @@ export const handlePatchNavigatorWebdriver = defineToolHandler<typeof patchNavig
     return successResponse(
       [headline, '', ...describeStatus(outcome.status), '', fingerprintNote].join('\n')
     );
-  }
+  },
+  false
 );
 
 // ============================================================================
@@ -206,7 +208,7 @@ export const handleRestoreNavigatorWebdriver = defineToolHandler<
     );
   }
   return successResponse(lines.join('\n'));
-});
+}, false);
 
 export const module = defineModule({
   name: 'stealth',

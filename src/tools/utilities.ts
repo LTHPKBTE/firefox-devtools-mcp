@@ -86,21 +86,17 @@ export const handleAcceptDialog = defineToolHandler<typeof acceptDialogTool>(
 
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
+    const dialog = firefox.getCurrentDialog();
+    const value = !dialog
+      ? promptText
+      : (dialog.type as string) === 'prompt'
+        ? (promptText ?? dialog.defaultValue)
+        : undefined;
 
-    try {
-      await firefox.acceptDialog(promptText);
-      return successResponse(promptText ? `Accepted: "${promptText}"` : 'Accepted');
-    } catch (error) {
-      const errorMsg = (error as Error).message;
-
-      // Concise error for no active dialog
-      if (errorMsg.includes('no such alert') || errorMsg.includes('No dialog')) {
-        throw new Error('No active dialog');
-      }
-
-      throw error;
-    }
-  }
+    await firefox.acceptDialog(value);
+    return successResponse(value !== undefined ? `Accepted: "${value}"` : 'Accepted');
+  },
+  false
 );
 
 export const handleDismissDialog = defineToolHandler<typeof dismissDialogTool>(
@@ -108,20 +104,10 @@ export const handleDismissDialog = defineToolHandler<typeof dismissDialogTool>(
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
 
-    try {
-      await firefox.dismissDialog();
-      return successResponse('Dismissed');
-    } catch (error) {
-      const errorMsg = (error as Error).message;
-
-      // Concise error for no active dialog
-      if (errorMsg.includes('no such alert') || errorMsg.includes('No dialog')) {
-        throw new Error('No active dialog');
-      }
-
-      throw error;
-    }
-  }
+    await firefox.dismissDialog();
+    return successResponse('Dismissed');
+  },
+  false
 );
 
 // Handlers - History
@@ -165,7 +151,8 @@ export const handleSetViewportSize = defineToolHandler<typeof setViewportSizeToo
     await firefox.setViewportSize(width, height);
 
     return successResponse(`${width}x${height}`);
-  }
+  },
+  false
 );
 
 export const module = defineModule({

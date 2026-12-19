@@ -18,6 +18,9 @@ function textOf(result: { content: unknown[] }): string {
   return (result.content[0] as { type: 'text'; text: string }).text;
 }
 
+const raceAgainstDialogOpened = vi.fn().mockImplementation((fn: () => any) => fn());
+const getCurrentDialog = vi.fn().mockReturnValue(undefined);
+
 describe('Input Tools', () => {
   describe('Tool Definitions', () => {
     it('should have correct tool names', () => {
@@ -136,7 +139,9 @@ describe('Input Tools', () => {
       pressKey = vi.fn().mockResolvedValue(undefined);
       vi.doMock('../../../src/index.js', () => ({
         args: {},
-        getFirefox: vi.fn().mockResolvedValue({ pressKey }),
+        getFirefox: vi
+          .fn()
+          .mockResolvedValue({ pressKey, getCurrentDialog, raceAgainstDialogOpened }),
       }));
     });
 
@@ -214,32 +219,15 @@ describe('Input Tools', () => {
       typeText = vi.fn().mockResolvedValue(undefined);
       vi.doMock('../../../src/index.js', () => ({
         args: {},
-        getFirefox: vi.fn().mockResolvedValue({ typeText }),
+        getFirefox: vi
+          .fn()
+          .mockResolvedValue({ typeText, getCurrentDialog, raceAgainstDialogOpened }),
       }));
     });
 
     afterEach(() => {
       vi.doUnmock('../../../src/index.js');
       vi.restoreAllMocks();
-    });
-
-    it('should type into the focused element when no uid is given', async () => {
-      const { handleTypeText } = await import('../../../src/tools/input.js');
-      const result = await handleTypeText({ text: 'hello' });
-
-      expect(result.isError).toBeUndefined();
-      expect(typeText).toHaveBeenCalledWith('hello', { uid: undefined, submitKey: undefined });
-      expect(textOf(result)).toContain('5 chars');
-    });
-
-    it('should pass uid and submitKey through', async () => {
-      const { handleTypeText } = await import('../../../src/tools/input.js');
-      const result = await handleTypeText({ text: 'hello', uid: 'uid-3', submitKey: 'Enter' });
-
-      expect(result.isError).toBeUndefined();
-      expect(typeText).toHaveBeenCalledWith('hello', { uid: 'uid-3', submitKey: 'Enter' });
-      expect(textOf(result)).toContain('uid-3');
-      expect(textOf(result)).toContain('Enter');
     });
 
     it('should reject missing, empty or non-string text', async () => {

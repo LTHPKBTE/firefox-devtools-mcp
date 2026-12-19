@@ -3,7 +3,7 @@
  */
 
 import type { SnapshotNode } from '../types.js';
-import { isRelevant, isVisible } from './elementCollector.js';
+import { getFlatTreeChildren, isRelevant, isVisible } from './elementCollector.js';
 import {
   getElementName,
   getTextContent,
@@ -108,6 +108,8 @@ export function walkTree(
             iframeResult.node.isIframe = true;
             iframeResult.node.frameSrc = iframe.src;
             childResults.push(iframeResult.node);
+          } else {
+            childResults.push(...iframeResult.relevantChildren);
           }
         }
       } catch {
@@ -115,13 +117,14 @@ export function walkTree(
       }
     } else {
       // Walk regular children
-      for (let i = 0; i < el.children.length; i++) {
+      const children = getFlatTreeChildren(el);
+      for (let i = 0; i < children.length; i++) {
         if (nodeCount >= MAX_NODES) {
           truncated = true;
           break;
         }
 
-        const child = el.children[i];
+        const child = children[i];
         if (!child) {
           continue;
         }
@@ -159,7 +162,9 @@ export function walkTree(
     const roleAttr = el.getAttribute('role');
     const nameAttr = getElementName(el);
     const textAttr = getTextContent(el);
-    const valueAttr = (htmlEl as any).value;
+    const inputType = tag === 'input' ? (el as HTMLInputElement).type : undefined;
+    const isToggle = inputType === 'checkbox' || inputType === 'radio';
+    const valueAttr = inputType === 'password' ? undefined : (htmlEl as any).value;
     const hrefAttr = (htmlEl as any).href;
     const srcAttr = (htmlEl as any).src;
     const ariaAttr = getAriaAttributes(el);
@@ -171,6 +176,8 @@ export function walkTree(
       ...(idAttr && { id: idAttr }),
       ...(roleAttr && { role: roleAttr }),
       ...(nameAttr && { name: nameAttr }),
+      ...(inputType && inputType !== 'text' && { type: inputType }),
+      ...(isToggle && { checked: (el as HTMLInputElement).checked }),
       ...(valueAttr && { value: valueAttr }),
       ...(hrefAttr && { href: hrefAttr }),
       ...(srcAttr && { src: srcAttr }),

@@ -94,6 +94,6 @@ jobs:
           matrix.node-version == 20
         uses: actions/upload-artifact@v7
         with:
-          name: firefox-devtools-mcp-package
+          name: firefox-mcp-package
           path: dist-package/
           retention-days: 7

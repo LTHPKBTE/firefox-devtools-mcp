@@ -50,7 +50,7 @@ Examples:
 Undoing the patch:
   Run restore, then prune. One backup is kept on purpose: the one belonging to
   the file now installed, because restore needs it. Delete the stealth
-  directory under ~/.firefox-devtools-mcp to remove it as well.
+  directory under ~/.firefox-mcp to remove it as well.
 `;
 
 interface Options {

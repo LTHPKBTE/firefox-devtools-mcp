@@ -13,7 +13,7 @@ import {
 import { SERVER_NAME, SERVER_VERSION } from './config/constants.js';
 import { log, logError, logDebug, setupLogFile, flushLogs } from './utils/logger.js';
 import { parsePrefs } from './cli.js';
-import { defaultProfileDir } from './utils/paths.js';
+import { defaultProfileDir, migrateHomeRoot } from './utils/paths.js';
 import type { parseArguments } from './cli.js';
 import { FirefoxDevTools } from './firefox/index.js';
 import type { FirefoxLaunchOptions } from './firefox/types.js';
@@ -34,10 +34,14 @@ export let args = {} as Args;
 
 // Global context (lazy initialized on first tool call)
 let firefox: FirefoxDevTools | null = null;
-let nextLaunchOptions: FirefoxLaunchOptions | null = null;
+// Built from the CLI args on first use; restart_firefox merges its changes into it.
+let launchOptions: FirefoxLaunchOptions | null = null;
 let existingFirefoxReconnectOptions: FirefoxLaunchOptions | null = null;
 // Warning generated during Firefox startup, surfaced in the first tool response.
 let pendingWarning: string | null = null;
+// Whether the last connected session was restricted to a container. Kept after
+// a disconnect, as reconnecting to the same Firefox gives the same restriction.
+let restrictedSession = false;
 
 /**
  * Reset Firefox instance (used when disconnection is detected).
@@ -54,13 +58,60 @@ export async function resetFirefox(): Promise<void> {
 }
 
 /**
- * Set options for the next Firefox launch
- * Used by restart_firefox tool to change configuration
+ * Launch options used for every Firefox start, built from the CLI args.
  */
-export function setNextLaunchOptions(options: FirefoxLaunchOptions): void {
-  nextLaunchOptions = options;
+export function getLaunchOptions(): FirefoxLaunchOptions {
+  launchOptions ??= launchOptionsFromArgs();
+  return launchOptions;
+}
+
+/**
+ * Merge changes into the launch options used for the next Firefox starts.
+ * Used by restart_firefox to change the configuration.
+ */
+export function updateLaunchOptions(changes: Partial<FirefoxLaunchOptions>): void {
+  launchOptions = { ...getLaunchOptions(), ...changes };
   existingFirefoxReconnectOptions = null;
-  log('Next launch options updated');
+  log('Launch options updated');
+}
+
+function launchOptionsFromArgs(): FirefoxLaunchOptions {
+  // Parse environment variables from CLI args (format: KEY=VALUE)
+  let envVars: Record<string, string> | undefined;
+  if (args.env && Array.isArray(args.env) && args.env.length > 0) {
+    envVars = {};
+    for (const envStr of args.env as string[]) {
+      const [key, ...valueParts] = envStr.split('=');
+      if (key && valueParts.length > 0) {
+        envVars[key] = valueParts.join('=');
+      }
+    }
+  }
+
+  // Parse preferences from CLI args
+  const prefValues = parsePrefs(args.pref);
+  const prefs = Object.keys(prefValues).length > 0 ? prefValues : undefined;
+
+  return {
+    firefoxPath: args.firefoxPath ?? undefined,
+    headless: args.headless,
+    profilePath:
+      args.profilePath ?? (args.autoProfile ? defaultProfileDir(args.firefoxPath) : undefined),
+    viewport: args.viewport ?? undefined,
+    args: (args.firefoxArg as string[] | undefined) ?? undefined,
+    startUrl: args.startUrl ?? undefined,
+    acceptInsecureCerts: args.acceptInsecureCerts,
+    connectExisting: args.connectExisting,
+    marionettePort: args.marionettePort,
+    lookupMarionettePort: args.lookupMarionettePort,
+    env: envVars,
+    logFile: args.outputFile ?? undefined,
+    prefs,
+    androidDevice: args.androidDevice ?? undefined,
+    androidPackage: args.androidPackage ?? undefined,
+    androidWipeAppData: args.androidWipeAppData,
+    captureNetworkBodies: !args.disableNetworkBodyCollection,
+  };
 }
 
 /**
@@ -93,52 +144,11 @@ export async function getFirefox(): Promise<FirefoxDevTools> {
   log('Initializing Firefox DevTools connection...');
 
   let options: FirefoxLaunchOptions;
-
-  // Use nextLaunchOptions if set (from restart_firefox tool)
-  if (nextLaunchOptions) {
-    options = nextLaunchOptions;
-    nextLaunchOptions = null; // Clear after use
-    log('Using custom launch options from restart_firefox');
-  } else if (existingFirefoxReconnectOptions) {
+  if (existingFirefoxReconnectOptions) {
     options = existingFirefoxReconnectOptions;
     log('Reconnecting to the previous existing Firefox target');
   } else {
-    // Parse environment variables from CLI args (format: KEY=VALUE)
-    let envVars: Record<string, string> | undefined;
-    if (args.env && Array.isArray(args.env) && args.env.length > 0) {
-      envVars = {};
-      for (const envStr of args.env as string[]) {
-        const [key, ...valueParts] = envStr.split('=');
-        if (key && valueParts.length > 0) {
-          envVars[key] = valueParts.join('=');
-        }
-      }
-    }
-
-    // Parse preferences from CLI args
-    const prefValues = parsePrefs(args.pref);
-    const prefs = Object.keys(prefValues).length > 0 ? prefValues : undefined;
-
-    options = {
-      firefoxPath: args.firefoxPath ?? undefined,
-      headless: args.headless,
-      profilePath:
-        args.profilePath ?? (args.autoProfile ? defaultProfileDir(args.firefoxPath) : undefined),
-      viewport: args.viewport ?? undefined,
-      args: (args.firefoxArg as string[] | undefined) ?? undefined,
-      startUrl: args.startUrl ?? undefined,
-      acceptInsecureCerts: args.acceptInsecureCerts,
-      connectExisting: args.connectExisting,
-      marionettePort: args.marionettePort,
-      lookupMarionettePort: args.lookupMarionettePort,
-      env: envVars,
-      logFile: args.outputFile ?? undefined,
-      prefs,
-      androidDevice: args.androidDevice ?? undefined,
-      androidPackage: args.androidPackage ?? undefined,
-      androidWipeAppData: args.androidWipeAppData,
-      captureNetworkBodies: !args.disableNetworkBodyCollection,
-    };
+    options = { ...getLaunchOptions() };
   }
 
   firefox = new FirefoxDevTools(options);
@@ -149,6 +159,7 @@ export async function getFirefox(): Promise<FirefoxDevTools> {
       existingFirefoxReconnectOptions = { ...firefox.getOptions() };
     }
     pendingWarning = firefox.getAndClearProfileWarning();
+    restrictedSession = firefox.getRestrictedUserContext() !== null;
     return firefox;
   } catch (error) {
     existingFirefoxReconnectOptions = null;
@@ -193,6 +204,8 @@ export async function run(
     setupLogFile(args.logFile);
   }
 
+  migrateHomeRoot();
+
   // Resolve which tool modules to expose from --tools / --tool-preset (applying
   // deprecated flags and the privileged capability gate) and build their tools.
   const {
@@ -200,6 +213,7 @@ export async function run(
     warnings,
     toolDefinitions: allTools,
     handlers: toolHandlers,
+    unavailableInRestrictedSession,
     instructions,
   } = buildToolset({
     tools: args.tools,
@@ -233,17 +247,23 @@ export async function run(
     },
     {
       capabilities: {
-        tools: {},
+        tools: { listChanged: true },
       },
       instructions,
     }
   );
 
+  const restrictedSessionTools = allTools.filter(
+    (tool) => !unavailableInRestrictedSession.has(tool.name)
+  );
+  let listedRestrictedSession = false;
+
   // List available tools
   mcpServer.server.setRequestHandler(ListToolsRequestSchema, async () => {
     log('Listing available tools');
+    listedRestrictedSession = restrictedSession;
     return {
-      tools: allTools,
+      tools: restrictedSession ? restrictedSessionTools : allTools,
     };
   });
 
@@ -272,6 +292,19 @@ export async function run(
     activeCalls++;
     try {
       await disconnecting;
+      if (unavailableInRestrictedSession.has(name)) {
+        // The restriction is only known once connected, and can change after a
+        // restart. Connect only once: a second attempt would drop the options of
+        // a restart, or prompt the user again in connect-existing mode.
+        try {
+          await getFirefox();
+        } catch (error) {
+          return errorResponse(error instanceof Error ? error : String(error));
+        }
+        if (restrictedSession) {
+          return errorResponse(`${name} is not available in a session restricted to a container.`);
+        }
+      }
       const result = await handler(args);
       if (pendingWarning) {
         // Return as isError so that agents acting as MCP clients (e.g. Claude)
@@ -290,6 +323,13 @@ export async function run(
       logError(`Error executing tool ${name}`, error);
       throw error;
     } finally {
+      // The tool list is only known once a tool call connected to Firefox.
+      if (restrictedSession !== listedRestrictedSession) {
+        listedRestrictedSession = restrictedSession;
+        mcpServer.server
+          .sendToolListChanged()
+          .catch((error) => logError('Error sending tool list change', error));
+      }
       activeCalls--;
       if (!shuttingDown && activeCalls === 0 && firefox?.getOptions().connectExisting === true) {
         idleTimer = setTimeout(() => {
@@ -308,7 +348,7 @@ export async function run(
   const transport = new StdioServerTransport();
   await mcpServer.connect(transport);
 
-  log('Firefox DevTools MCP server running on stdio');
+  log('Firefox MCP server running on stdio');
   log('Ready to accept tool requests');
 
   // Clean up the Marionette session so Firefox accepts new connections.

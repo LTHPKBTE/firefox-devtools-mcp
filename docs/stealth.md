@@ -3,7 +3,7 @@
 The `stealth` command makes `navigator.webdriver` read `false` while Firefox is under automation.
 Preferences and page scripts cannot do this, so the command edits the browser's shared library
 instead. This page covers the mechanism; usage is in the README's
-[Hiding the WebDriver flag](../README.md#hiding-the-webdriver-flag-stealth-module).
+[Hiding the WebDriver flag](../README.md#hiding-the-webdriver-flag-stealth).
 
 ## Why the page cannot answer for it
 
@@ -49,7 +49,7 @@ bundle and may be universal, so one offset would not apply to every slice.
 ## Records and the way back
 
 Before the write, the original file is copied to
-`~/.firefox-devtools-mcp/stealth/backups/<first 16 hex digits of its SHA-256>/`, next to a
+`~/.firefox-mcp/stealth/backups/<first 16 hex digits of its SHA-256>/`, next to a
 `record.json`:
 
 | field | use |

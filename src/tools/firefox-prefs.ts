@@ -18,7 +18,7 @@ async function getPrivilegedContext(firefox: FirefoxClient) {
     // Get privileged ("chrome") contexts
     const result = await firefox.sendBiDiCommand('browsingContext.getTree', {
       'moz:scope': 'chrome',
-      maxDepth: 1,
+      maxDepth: 0,
     });
     contexts = result.contexts || [];
   } catch (error) {
@@ -102,7 +102,8 @@ export const handleSetFirefoxPrefs = defineToolHandler<typeof setFirefoxPrefsToo
     }
 
     return successResponse(output.join('\n'));
-  }
+  },
+  false
 );
 
 // ============================================================================
@@ -187,13 +188,15 @@ export const handleGetFirefoxPrefs = defineToolHandler<typeof getFirefoxPrefsToo
     }
 
     return successResponse(output.join('\n'));
-  }
+  },
+  false
 );
 
 export const module = defineModule({
   name: 'prefs',
   description: 'Get and set Firefox preferences.',
   privileged: true,
+  unavailableInRestrictedSession: true,
   tools: [
     [getFirefoxPrefsTool, handleGetFirefoxPrefs],
     [setFirefoxPrefsTool, handleSetFirefoxPrefs],

@@ -5,7 +5,12 @@
 
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { successResponse } from '../utils/response-helpers.js';
-import { defineModule, defineToolHandler, type ToolDefinition } from './module.js';
+import {
+  defineModule,
+  defineToolHandler,
+  openDialogsResponse,
+  type ToolDefinition,
+} from './module.js';
 
 // ============================================================================
 // Tool: get_firefox_logs
@@ -92,7 +97,7 @@ export const handleGetFirefoxLogs = defineToolHandler<typeof getFirefoxLogsTool>
     .join('\n');
 
   return successResponse(result);
-});
+}, false);
 
 // ============================================================================
 // Tool: get_firefox_info
@@ -176,7 +181,7 @@ export const handleGetFirefoxInfo = defineToolHandler<typeof getFirefoxInfoTool>
   }
 
   return successResponse(info.join('\n'));
-});
+}, false);
 
 // ============================================================================
 // Tool: close_firefox_session
@@ -206,6 +211,11 @@ export const handleCloseFirefoxSession = defineToolHandler<typeof closeFirefoxSe
       return successResponse('No Firefox session is currently active.');
     }
 
+    const dialogsResponse = await openDialogsResponse(currentFirefox, 'close the Firefox session');
+    if (dialogsResponse) {
+      return dialogsResponse;
+    }
+
     // Read options before calling resetFirefox().
     const { connectExisting } = currentFirefox.getOptions();
     await resetFirefox();
@@ -215,7 +225,8 @@ export const handleCloseFirefoxSession = defineToolHandler<typeof closeFirefoxSe
         ? 'Disconnected from Firefox. The browser is still running.'
         : 'Closed the Firefox instance started by this server, a new session will start if you use browser tools again.'
     );
-  }
+  },
+  false
 );
 
 export const module = defineModule({

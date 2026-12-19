@@ -1,4 +1,4 @@
-# Contributing to Firefox DevTools MCP
+# Contributing to Firefox MCP
 
 ## Issues
 
@@ -8,14 +8,15 @@ Where a report goes depends on the build that produced it:
   local `npm run build:moz` — goes to [this repository's issues](https://github.com/LTHPKBTE/firefox-devtools-mcp/issues),
   with a note on how the build was made. Reports about the `stealth` module, the all-tools
   presets, the release workflow or these documents can only be handled here.
-- **The upstream package** (`@mozilla/firefox-devtools-mcp`) goes to
+- **The upstream package** (`@mozilla/firefox-mcp`, also published for existing setups as
+  `@mozilla/firefox-devtools-mcp`) goes to
   [Bugzilla](https://bugzilla.mozilla.org), under **product: Developer Infrastructure**,
   **component: Firefox MCP**, and only after reproducing the problem with that package. Anything
   this fork changed does not reproduce there.
 
 Upstream trackers: [file a new bug](https://bugzilla.mozilla.org/enter_bug.cgi?format=__default__&blocked=2026717&product=Developer%20Infrastructure&component=Firefox%20MCP) ·
-[meta bug for firefox-devtools-mcp](https://bugzilla.mozilla.org/show_bug.cgi?id=2026717) ·
-[#firefox-devtools-mcp Matrix room](https://chat.mozilla.org/#/room/#firefox-devtools-mcp:mozilla.org).
+[meta bug for Firefox MCP](https://bugzilla.mozilla.org/show_bug.cgi?id=2026717) ·
+[#firefox-mcp Matrix room](https://chat.mozilla.org/#/room/#firefox-mcp:mozilla.org).
 
 ## Local development
 

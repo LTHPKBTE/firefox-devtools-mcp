@@ -36,11 +36,11 @@ What each workflow produces
 
 | Trigger | Output | Where | Lifetime |
 | --- | --- | --- | --- |
-| push to `main`/`develop` | `dist-package/` (all-tools build as `dist/` + `package.json` + docs) | Actions run → Artifacts | 7 days |
-| tag `v*` | `firefox-devtools-mcp-vX.Y.Z.tar.gz`, `firefox-devtools-mcp-X.Y.Z.mcpb` | GitHub Releases | until deleted |
+| push to `main`/`develop` | `firefox-mcp-package` artifact (all-tools build as `dist/` + `package.json` + docs) | Actions run → Artifacts | 7 days |
+| tag `v*` | `firefox-mcp-vX.Y.Z.tar.gz`, `firefox-mcp-X.Y.Z.mcpb` | GitHub Releases | until deleted |
 
-Nothing is uploaded to npm or the MCP registry: the upstream package owns those names, so
-`npx @mozilla/firefox-devtools-mcp` installs the upstream public build, not this one.
+Nothing is uploaded to npm or the MCP registry: the upstream packages own those names, so
+`npx @mozilla/firefox-mcp` installs the upstream public build, not this one.
 
 Secrets
 - `CODECOV_TOKEN` (optional): used by Codecov upload step (CI). The step is skipped if the token or coverage file is missing.
@@ -56,7 +56,7 @@ Version control
 
 Release flow
 1) Bump the version (keep 0.x until the API is stable) and update `CHANGELOG.md`.
-2) Push the commit, then the tag: `git push origin main && git push origin v0.10.7`.
+2) Push the commit, then the tag: `git push origin main && git push origin v0.12.0`.
 3) The release workflow verifies the tag against `package.json`, builds and publishes the
    GitHub Release. A failed check means the tag and the file disagree; delete the tag
    (`git push --delete origin vX.Y.Z`) and retry after fixing.
@@ -74,6 +74,6 @@ Client plugin manifests
 Notes
 - The README documents only this fork's build: audit the source and build it, or install a
   release artifact. Upstream's `npx` instructions stay in the upstream README, linked from there.
-- Each manifest still launches `npx @mozilla/firefox-devtools-mcp@latest`, which is the upstream
+- Each manifest still launches `npx @mozilla/firefox-mcp@latest`, which is the upstream
   public build; none of them launches this fork's all-tools build.
 

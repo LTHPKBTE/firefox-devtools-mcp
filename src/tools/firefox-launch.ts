@@ -10,7 +10,12 @@
  */
 
 import { errorResponse, successResponse } from '../utils/response-helpers.js';
-import { defineModule, defineToolHandler, type ToolDefinition } from './module.js';
+import {
+  defineModule,
+  defineToolHandler,
+  openDialogsResponse,
+  type ToolDefinition,
+} from './module.js';
 
 // ============================================================================
 // Tool: restart_firefox
@@ -40,7 +45,7 @@ export const restartFirefoxTool = {
           type: 'string',
         },
         description:
-          'New environment variables in KEY=VALUE format (optional, e.g., ["MOZ_LOG=HTMLMediaElement:5", "MOZ_LOG_FILE=/tmp/ff.log"])',
+          'New environment variables in KEY=VALUE format (optional, e.g., ["MOZ_LOG=HTMLMediaElement:5", "MOZ_LOG_FILE=/tmp/ff.log"]). When given, they replace all variables set by the CLI args and previous restart_firefox calls, so include any that should be kept.',
       },
       headless: {
         type: 'boolean',
@@ -66,9 +71,8 @@ export const restartFirefoxTool = {
 export const handleRestartFirefox = defineToolHandler<typeof restartFirefoxTool>(async (input) => {
   const { firefoxPath, profilePath, env, headless, startUrl, prefs } = input;
 
-  const { args, getFirefoxIfRunning, resetFirefox, setNextLaunchOptions } = await import(
-    '../index.js'
-  );
+  const { args, getFirefoxIfRunning, getLaunchOptions, resetFirefox, updateLaunchOptions } =
+    await import('../index.js');
 
   // This tool is designed to be robust and never get stuck:
   // - Handles disconnected Firefox gracefully (resets stale reference)
@@ -107,111 +111,64 @@ export const handleRestartFirefox = defineToolHandler<typeof restartFirefoxTool>
   const isConnected = currentFirefox ? await currentFirefox.ensureConnected() : false;
 
   if (currentFirefox && isConnected) {
-    // Firefox is running - restart with new config
-    const currentOptions = currentFirefox.getOptions();
-
-    // Merge prefs: combine existing with new, new takes precedence
-    const mergedPrefs =
-      prefs !== undefined ? { ...(currentOptions.prefs || {}), ...prefs } : currentOptions.prefs;
-
-    // Merge with current options, preferring new values
-    const newOptions = {
-      ...currentOptions,
-      firefoxPath: firefoxPath ?? currentOptions.firefoxPath,
-      profilePath: profilePath ?? currentOptions.profilePath,
-      env: newEnv !== undefined ? newEnv : currentOptions.env,
-      headless: headless !== undefined ? headless : currentOptions.headless,
-      startUrl: startUrl ?? currentOptions.startUrl ?? 'about:blank',
-      prefs: mergedPrefs,
-    };
-
-    // Set options for next launch
-    setNextLaunchOptions(newOptions);
-
-    // Close current instance
-    await resetFirefox();
-
-    // Prepare change summary
-    const changes = [];
-    if (firefoxPath && firefoxPath !== currentOptions.firefoxPath) {
-      changes.push(`Binary: ${firefoxPath}`);
+    const dialogsResponse = await openDialogsResponse(currentFirefox, 'restart Firefox');
+    if (dialogsResponse) {
+      return dialogsResponse;
     }
-    if (profilePath && profilePath !== currentOptions.profilePath) {
-      changes.push(`Profile: ${profilePath}`);
-    }
-    if (newEnv !== undefined && JSON.stringify(newEnv) !== JSON.stringify(currentOptions.env)) {
-      changes.push(`Environment variables updated:`);
-      for (const [key, value] of Object.entries(newEnv)) {
-        changes.push(`  ${key}=${value}`);
-      }
-    }
-    if (headless !== undefined && headless !== currentOptions.headless) {
-      changes.push(`Headless: ${headless ? 'enabled' : 'disabled'}`);
-    }
-    if (startUrl && startUrl !== currentOptions.startUrl) {
-      changes.push(`Start URL: ${startUrl}`);
-    }
-
-    if (changes.length === 0) {
-      return successResponse(
-        'Firefox closed. Will restart with same configuration on next tool call.'
-      );
-    }
-
-    return successResponse(
-      `Firefox closed. Will restart with new configuration on next tool call:\n${changes.join('\n')}`
-    );
-  } else {
-    // Firefox not running (or disconnected) - configure for first start
-    if (currentFirefox) {
-      // Had a stale disconnected reference, clean it up
-      await resetFirefox();
-    }
-
-    // Use provided firefoxPath, or fall back to CLI args if available
-    const resolvedFirefoxPath = firefoxPath ?? args.firefoxPath ?? undefined;
-
-    if (!resolvedFirefoxPath) {
-      return errorResponse(
-        new Error(
-          'Firefox is not running and no firefoxPath provided. Please specify firefoxPath to start Firefox.'
-        )
-      );
-    }
-
-    const newOptions = {
-      firefoxPath: resolvedFirefoxPath,
-      profilePath: profilePath ?? args.profilePath ?? undefined,
-      env: newEnv,
-      headless: headless ?? false,
-      startUrl: startUrl ?? 'about:blank',
-    };
-
-    setNextLaunchOptions(newOptions);
-
-    const config = [`Binary: ${resolvedFirefoxPath}`];
-    const resolvedProfilePath = profilePath ?? args.profilePath;
-    if (resolvedProfilePath) {
-      config.push(`Profile: ${resolvedProfilePath}`);
-    }
-    if (newEnv) {
-      config.push('Environment variables:');
-      for (const [key, value] of Object.entries(newEnv)) {
-        config.push(`  ${key}=${value}`);
-      }
-    }
-    if (headless) {
-      config.push('Headless: enabled');
-    }
-    if (startUrl) {
-      config.push(`Start URL: ${startUrl}`);
-    }
-
-    return successResponse(
-      `Firefox configured. Will start on next tool call:\n${config.join('\n')}`
-    );
   }
-});
+
+  // Only the options given in this call change: everything else, including
+  // the CLI options and earlier restarts, is kept.
+  const currentOptions = getLaunchOptions();
+  updateLaunchOptions({
+    firefoxPath: firefoxPath ?? currentOptions.firefoxPath,
+    profilePath: profilePath ?? currentOptions.profilePath,
+    env: newEnv ?? currentOptions.env,
+    headless: headless ?? currentOptions.headless,
+    startUrl: startUrl ?? currentOptions.startUrl ?? 'about:blank',
+    prefs: prefs !== undefined ? { ...currentOptions.prefs, ...prefs } : currentOptions.prefs,
+  });
+
+  // Close the current instance, or clean up a stale disconnected reference.
+  if (currentFirefox) {
+    await resetFirefox();
+  }
+
+  const changes = [];
+  if (firefoxPath && firefoxPath !== currentOptions.firefoxPath) {
+    changes.push(`Binary: ${firefoxPath}`);
+  }
+  if (profilePath && profilePath !== currentOptions.profilePath) {
+    changes.push(`Profile: ${profilePath}`);
+  }
+  if (newEnv !== undefined && JSON.stringify(newEnv) !== JSON.stringify(currentOptions.env)) {
+    changes.push(`Environment variables updated:`);
+    for (const [key, value] of Object.entries(newEnv)) {
+      changes.push(`  ${key}=${value}`);
+    }
+  }
+  if (headless !== undefined && headless !== currentOptions.headless) {
+    changes.push(`Headless: ${headless ? 'enabled' : 'disabled'}`);
+  }
+  if (startUrl && startUrl !== currentOptions.startUrl) {
+    changes.push(`Start URL: ${startUrl}`);
+  }
+  if (prefs !== undefined) {
+    for (const [key, value] of Object.entries(prefs)) {
+      if (currentOptions.prefs?.[key] !== value) {
+        changes.push(`Pref: ${key} = ${JSON.stringify(value)}`);
+      }
+    }
+  }
+
+  const action = currentFirefox && isConnected ? 'Firefox closed. Will restart' : 'Will start';
+  if (changes.length === 0) {
+    return successResponse(`${action} with same configuration on next tool call.`);
+  }
+  return successResponse(
+    `${action} with new configuration on next tool call:\n${changes.join('\n')}`
+  );
+}, false);
 
 export const module = defineModule({
   name: 'launch',

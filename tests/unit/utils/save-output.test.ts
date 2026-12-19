@@ -16,7 +16,7 @@ import { basename, join, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const MOCK_HOME = join(tmpdir(), 'save-output-test-home');
-const HOME_ROOT = join(MOCK_HOME, '.firefox-devtools-mcp');
+const HOME_ROOT = join(MOCK_HOME, '.firefox-mcp');
 const OUTPUT_ROOT = join(HOME_ROOT, 'output');
 
 vi.mock('node:os', async (importOriginal) => {
@@ -31,7 +31,7 @@ const mockArgs = vi.hoisted(() => ({
 }));
 vi.mock('../../../src/index.js', () => ({ args: mockArgs }));
 
-import { saveOutput, isWithinRoot } from '../../../src/utils/save-output.js';
+import { saveOutput, isWithinRoot, assertAllowedPath } from '../../../src/utils/save-output.js';
 
 describe('saveOutput', () => {
   const tempDir = join(tmpdir(), `save-output-test-${process.pid}`);
@@ -138,7 +138,7 @@ describe('saveOutput', () => {
       // the port files decide which Firefox we attach to, and the captured
       // output is returned by get_firefox_output.
       const targets = [
-        join(HOME_ROOT, 'profile', 'firefox_devtools_mcp_profile', 'user.js'),
+        join(HOME_ROOT, 'profile', 'firefox_mcp_profile', 'user.js'),
         join(HOME_ROOT, 'instances', '1234.port'),
         join(HOME_ROOT, 'logs', 'firefox-forged.log'),
       ];
@@ -163,7 +163,7 @@ describe('saveOutput', () => {
       // The working directory stays writable, so a profile inside it is only
       // protected by knowing where it is.
       mockArgs.profilePath = relative(process.cwd(), join(cwdDir, 'ff-profile'));
-      const target = join(mockArgs.profilePath, 'firefox_devtools_mcp_profile', 'user.js');
+      const target = join(mockArgs.profilePath, 'firefox_mcp_profile', 'user.js');
 
       await expect(saveOutput('data', target, 'get-page-text', 'txt')).rejects.toThrow(
         'reads back'
@@ -174,7 +174,7 @@ describe('saveOutput', () => {
     it('should reject a relative path into a marked profile passed directly', async () => {
       const profile = join(cwdDir, 'marked-profile');
       mkdirSync(profile, { recursive: true });
-      writeFileSync(join(profile, '.firefox-devtools-mcp'), '');
+      writeFileSync(join(profile, '.firefox-mcp'), '');
       mockArgs.profilePath = profile;
       const target = relative(process.cwd(), join(profile, 'user.js'));
 
@@ -184,18 +184,26 @@ describe('saveOutput', () => {
       expect(existsSync(join(profile, 'user.js'))).toBe(false);
     });
 
-    it('should reject a directory that looks like a Firefox profile', async () => {
+    it('should reject a file path inside a directory that looks like a Firefox profile', async () => {
       // No configuration points here: recognised by its contents, which covers
       // a profile reached with --connect-existing or named at runtime.
       const profile = join(cwdDir, 'some-profile');
-      mkdirSync(profile, { recursive: true });
+      mkdirSync(join(profile, 'nested'), { recursive: true });
       writeFileSync(join(profile, 'places.sqlite'), '');
-      const target = relative(process.cwd(), join(profile, 'user.js'));
 
-      await expect(saveOutput('data', target, 'get-page-text', 'txt')).rejects.toThrow(
-        'Firefox profile'
-      );
+      const paths = [
+        join(profile, 'user.js'),
+        join(profile, 'nested', 'result.json'),
+        join(profile, 'missing', 'deeper', 'result.json'),
+      ];
+      for (const path of paths) {
+        await expect(
+          saveOutput('data', relative(process.cwd(), path), 'get-page-text', 'txt')
+        ).rejects.toThrow('Firefox profile');
+      }
       expect(existsSync(join(profile, 'user.js'))).toBe(false);
+      expect(existsSync(join(profile, 'nested', 'result.json'))).toBe(false);
+      expect(existsSync(join(profile, 'missing'))).toBe(false);
     });
 
     it('should reject paths inside an unmarked profile path', async () => {
@@ -220,7 +228,7 @@ describe('saveOutput', () => {
     });
 
     it('should not be fooled by a symlink out of the allowed root', async () => {
-      const profile = join(HOME_ROOT, 'profile', 'firefox_devtools_mcp_profile');
+      const profile = join(HOME_ROOT, 'profile', 'firefox_mcp_profile');
       mkdirSync(profile, { recursive: true });
       mkdirSync(cwdDir, { recursive: true });
       const link = join(cwdDir, 'link-to-profile');
@@ -261,9 +269,40 @@ describe('saveOutput', () => {
   });
 });
 
+describe('assertAllowedPath', () => {
+  const cwdDir = join(process.cwd(), `save-output-cwd-${process.pid}`);
+
+  beforeEach(() => {
+    mockArgs.unrestrictedSavePaths = false;
+    mockArgs.profilePath = undefined;
+    mockArgs.outputFile = undefined;
+  });
+
+  afterEach(() => {
+    for (const dir of [MOCK_HOME, cwdDir]) {
+      if (existsSync(dir)) {
+        removeDir(dir);
+      }
+    }
+  });
+
+  it('should reject a directory path inside a directory that looks like a Firefox profile', async () => {
+    const profile = join(cwdDir, 'some-profile');
+    mkdirSync(join(profile, 'nested'), { recursive: true });
+    writeFileSync(join(profile, 'places.sqlite'), '');
+
+    const paths = [profile, join(profile, 'nested'), join(profile, 'missing', 'deeper')];
+    for (const path of paths) {
+      await expect(assertAllowedPath(relative(process.cwd(), path), path)).rejects.toThrow(
+        'Firefox profile'
+      );
+    }
+  });
+});
+
 describe('isWithinRoot', () => {
   const originalPlatform = process.platform;
-  const root = join('C:', 'Users', 'me', '.firefox-devtools-mcp');
+  const root = join('C:', 'Users', 'me', '.firefox-mcp');
 
   const setPlatform = (platform: NodeJS.Platform) =>
     Object.defineProperty(process, 'platform', { value: platform, configurable: true });

@@ -1,19 +1,7 @@
 import { successResponse, errorResponse } from '../utils/response-helpers.js';
-import { compareVersions } from '../utils/version.js';
 import { remoteValueToNative } from '../utils/remote-value.js';
 import { defineModule, defineToolHandler, type ToolDefinition } from './module.js';
 import type { McpToolResponse } from '../types/common.js';
-
-const MIN_VERSION = '153';
-
-function requireDebuggingSupport(firefox: { getFirefoxVersion(): string | null }): void {
-  const version = firefox.getFirefoxVersion();
-  if (version !== null && compareVersions(version, MIN_VERSION) < 0) {
-    throw new Error(
-      `moz:debugging requires Firefox ${MIN_VERSION}+, current version is ${version}`
-    );
-  }
-}
 
 function requireContext(contextId: string | null): string {
   if (!contextId) {
@@ -28,8 +16,7 @@ function requireContext(contextId: string | null): string {
 
 export const enableDebuggerTool = {
   name: 'enable_debugger',
-  description:
-    'Enable the JS debugger for the current page. Required before set_logpoint works. Requires Firefox 153+.',
+  description: 'Enable the JS debugger for the current page. Required before set_logpoint works.',
   annotations: {
     readOnlyHint: false,
   },
@@ -121,17 +108,16 @@ export const handleEnableDebugger = defineToolHandler<typeof enableDebuggerTool>
   async (_args): Promise<McpToolResponse> => {
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     await firefox.sendBiDiCommand('moz:debugging.setDebuggerEnabled', { enabled: true });
     return successResponse('Debugger enabled');
-  }
+  },
+  false
 );
 
 export const handleListScripts = defineToolHandler<typeof listScriptsTool>(
   async (_args): Promise<McpToolResponse> => {
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     const contextId = requireContext(firefox.getCurrentContextId());
     const result = await firefox.sendBiDiCommand('moz:debugging.listScripts', {
       context: contextId,
@@ -141,7 +127,8 @@ export const handleListScripts = defineToolHandler<typeof listScriptsTool>(
       return successResponse('No scripts found');
     }
     return successResponse(scripts.join('\n'));
-  }
+  },
+  false
 );
 
 export const handleGetScriptSource = defineToolHandler<typeof getScriptSourceTool>(
@@ -149,14 +136,14 @@ export const handleGetScriptSource = defineToolHandler<typeof getScriptSourceToo
     const { scriptUrl } = args;
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     const contextId = requireContext(firefox.getCurrentContextId());
     const result = await firefox.sendBiDiCommand('moz:debugging.getScriptSource', {
       context: contextId,
       scriptUrl,
     });
     return successResponse(result.source);
-  }
+  },
+  false
 );
 
 export const handleSetLogpoint = defineToolHandler<typeof setLogpointTool>(
@@ -164,10 +151,10 @@ export const handleSetLogpoint = defineToolHandler<typeof setLogpointTool>(
     const { url, line, expression } = args;
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     const logpointId = await firefox.setLogpoint(url, line, expression);
     return successResponse(`Logpoint set (id: ${logpointId})`);
-  }
+  },
+  false
 );
 
 export const handleRemoveLogpoint = defineToolHandler<typeof removeLogpointTool>(
@@ -175,10 +162,10 @@ export const handleRemoveLogpoint = defineToolHandler<typeof removeLogpointTool>
     const { logpoint } = args;
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     await firefox.removeLogpoint(logpoint);
     return successResponse('Logpoint removed');
-  }
+  },
+  false
 );
 
 export const handleGetLogpointResults = defineToolHandler<typeof getLogpointResultsTool>(
@@ -186,7 +173,6 @@ export const handleGetLogpointResults = defineToolHandler<typeof getLogpointResu
     const { logpoint } = args;
     const { getFirefox } = await import('../index.js');
     const firefox = await getFirefox();
-    requireDebuggingSupport(firefox);
     const results = firefox.getLogpointResults(logpoint);
     if (results === null) {
       return errorResponse(new Error(`Logpoint ${logpoint} not found`));
@@ -201,12 +187,14 @@ export const handleGetLogpointResults = defineToolHandler<typeof getLogpointResu
       return `[${i + 1}] ${JSON.stringify(remoteValueToNative(r.value!))}`;
     });
     return successResponse(lines.join('\n'));
-  }
+  },
+  false
 );
 
 export const module = defineModule({
   name: 'debugging',
-  description: 'Inspect scripts and set logpoints (Firefox 153+).',
+  description: 'Inspect scripts and set logpoints.',
+  unavailableInRestrictedSession: true,
   tools: [
     [enableDebuggerTool, handleEnableDebugger],
     [listScriptsTool, handleListScripts],

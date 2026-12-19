@@ -14,6 +14,7 @@ import {
 } from './module.js';
 import type { McpToolResponse } from '../types/common.js';
 import { ToolArgsOf } from '../types/tool-args.js';
+import { formatPageList } from '../utils/page-list.js';
 
 const DEFAULT_MAX_CONTENT_CHARS = 20_000;
 
@@ -50,6 +51,16 @@ function parseWait(value: unknown): BrowsingContext.ReadinessState | undefined {
 /** Echo the readiness state back only when the caller asked for one. */
 function waitSuffix(wait: BrowsingContext.ReadinessState | undefined): string {
   return wait ? ` (waited for: ${wait})` : '';
+}
+
+function assertNonJavascriptURL(url: string) {
+  if (!url || typeof url !== 'string') {
+    throw new Error('url parameter is required and must be a string');
+  }
+  // url may be relative, so we pass a base URL
+  if (new URL(url, 'https://example.com').protocol === 'javascript:') {
+    throw new Error('javascript: URLs are not allowed');
+  }
 }
 
 // Tool definitions
@@ -165,7 +176,7 @@ export const getPageTextTool = {
       saveTo: {
         type: ['boolean', 'string'],
         description:
-          'Save the full untruncated text to a file instead of returning it inline. Pass a file path, an existing directory (generated file inside), or true (generated file under ~/.firefox-devtools-mcp/output/). Relative paths resolve against the current working directory.',
+          'Save the full untruncated text to a file instead of returning it inline. Pass a file path, an existing directory (generated file inside), or true (generated file under ~/.firefox-mcp/output/). Relative paths resolve against the current working directory.',
       },
       preview: {
         type: 'number',
@@ -175,27 +186,6 @@ export const getPageTextTool = {
     },
   },
 } as const satisfies ToolDefinition;
-
-/**
- * Format page list compactly
- */
-function formatPageList(
-  tabs: Array<{ title?: string; url?: string }>,
-  selectedIdx: number
-): string {
-  if (tabs.length === 0) {
-    return 'No pages';
-  }
-  const lines: string[] = [`${tabs.length} pages (selected: ${selectedIdx})`];
-  for (const tab of tabs) {
-    const idx = tabs.indexOf(tab);
-    const marker = idx === selectedIdx ? '>' : ' ';
-    const title = (tab.title || 'Untitled').substring(0, 40);
-    const url = (tab.url || 'URL unavailable').substring(0, 200);
-    lines.push(`${marker}[${idx}] ${title} (${url})`);
-  }
-  return lines.join('\n');
-}
 
 // Handlers
 export const handleListPages = defineToolHandler<typeof listPagesTool>(
@@ -208,16 +198,15 @@ export const handleListPages = defineToolHandler<typeof listPagesTool>(
     const selectedIdx = firefox.getSelectedTabIdx();
 
     return successResponse(formatPageList(tabs, selectedIdx));
-  }
+  },
+  false
 );
 
 export const handleNewPage = defineToolHandler<typeof newPageTool>(
   async function handleNewPage(args): Promise<McpToolResponse> {
     const { url, wait } = args;
 
-    if (!url || typeof url !== 'string') {
-      throw new Error('url parameter is required and must be a string');
-    }
+    assertNonJavascriptURL(url);
 
     const waitFor = parseWait(wait);
 
@@ -234,9 +223,7 @@ export const handleNavigatePage = defineToolHandler<typeof navigatePageTool>(
   async function handleNavigatePage(args): Promise<McpToolResponse> {
     const { url, wait } = args;
 
-    if (!url || typeof url !== 'string') {
-      throw new Error('url parameter is required and must be a string');
-    }
+    assertNonJavascriptURL(url);
 
     const waitFor = parseWait(wait);
 
@@ -247,15 +234,15 @@ export const handleNavigatePage = defineToolHandler<typeof navigatePageTool>(
     await firefox.refreshTabs();
     const tabs = firefox.getTabs();
     const selectedIdx = firefox.getSelectedTabIdx();
-    const page = tabs[selectedIdx];
 
-    if (!page) {
+    if (selectedIdx !== null && !tabs[selectedIdx]) {
       throw new Error('No page selected');
     }
 
     await firefox.navigate(url, waitFor);
 
-    return successResponse(`[${selectedIdx}] → ${url}${waitSuffix(waitFor)}`);
+    const target = selectedIdx === null ? 'privileged context' : `[${selectedIdx}]`;
+    return successResponse(`${target} → ${url}${waitSuffix(waitFor)}`);
   }
 );
 
@@ -306,7 +293,8 @@ export const handleSelectPage = defineToolHandler<typeof selectPageTool>(
     await firefox.selectTab(selectedIdx);
 
     return successResponse(`selected [${selectedIdx}]`);
-  }
+  },
+  false
 );
 
 export const handleClosePage = defineToolHandler<typeof closePageTool>(
@@ -381,7 +369,8 @@ export const handleGetPageText = defineToolHandler<typeof getPageTextTool>(
     )) as string | null | undefined;
 
     return respondWithContent(text ?? '', args, 'page-text', 'txt');
-  }
+  },
+  false
 );
 
 export const module = defineModule({

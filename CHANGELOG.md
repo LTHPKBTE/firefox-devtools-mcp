@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
+### Changed
+- Merged upstream `main` through `cd3bc80`, including releases 0.11.0, 0.11.1 and 0.11.2 listed below. Firefox 153 or later is now required
+- Followed the upstream rename to Firefox MCP: npm package `@mozilla/firefox-mcp`, bin `firefox-mcp`, plugin names and `/firefox-mcp:*` commands, `firefox` MCP server key, `[firefox-mcp]` log prefix, and release artifacts `firefox-mcp-vX.Y.Z.tar.gz` and `firefox-mcp-X.Y.Z.mcpb`. This fork remains distributed only through GitHub Releases and does not publish npm packages or registry entries
+- Local data now lives under `~/.firefox-mcp` and follows upstream's automatic migration from `~/.firefox-devtools-mcp`, including existing stealth backups and records. Legacy profile names and `DEBUG=firefox-devtools` remain recognized
+- Updated the English and Chinese READMEs, security and contribution guides, plugin instructions and CI documentation for the new names, paths, presets and tools
+- The stealth MCP tools remain independent of browser dialogs and do not require an active browser session until they need to resolve a running session binary
+
+### Fixed
+- `stealth` help now names `~/.firefox-mcp` as the directory to delete when removing backups
+
 ## [0.10.8] - 2026-11-03
 
 ### Added
@@ -33,6 +45,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stealth` accepts its options before or after the command, and a missing command prints the usage instead of `Unknown argument` naming the path
 - `stealth --firefox-path` also takes the install directory, looking for `firefox.exe` or `waterfox.exe` inside it
 - CI and Release build both entry points: the integration tests load `dist/snapshot.injected.global.js`, which `npm run build:moz` does not write, so every test failed with `Failed to load bundled snapshot script`
+## [0.11.2] - 2026-12-02
+
+### Added
+- `type_text` now reports the element that has focus after typing, with its tag and, for inputs, textareas and selects, its value. It looks into open shadow roots and same-origin iframes. Password values are left out, and values longer than 500 characters are truncated
+
+### Fixed
+- The `/firefox-mcp:debug`, `/firefox-mcp:navigate` and `/firefox-mcp:screenshot` commands of the Claude plugin load again. They were empty since 0.11.1
+- Dialogs opened inside an iframe are now detected. The tool that opens such a dialog returns early, and later tool calls see the open dialog, as for dialogs of the top-level page
+
+### Changed
+- Firefox MCP now requires Firefox 153 or later. With an older Firefox, the server fails to connect with the error "Firefox X is not supported. Firefox MCP requires Firefox 153 or later."
+- The error for a uid that cannot take focus no longer starts with "pressKey:"
+
+## [0.11.1] - 2026-11-27
+
+### Added
+- New `wait_for` tool in the `snapshot` module. It waits until a text or an element matching a CSS selector is visible, or with `gone` until it disappears. It also searches open shadow roots and same-origin iframes. The `timeout` defaults to 5000 ms, with a maximum of 30000 ms. Text of hidden elements is ignored
+- Firefox MCP now supports connecting to WebDriver sessions restricted to a single container (e.g. with --connect-existing). All events and commands will be restrained to the container created for this session.
+
+### Fixed
+- Reloading or going back to a page loaded with POST data no longer blocks the tab with the "resend" prompt. The MCP server now sets `dom.confirm_repost.testing.always_accept` to true by default. Use `--pref dom.confirm_repost.testing.always_accept=false` to keep the prompt. The preference is not applied with `--connect-existing`
+
+### Changed
+- Tab management and privileged context tools now use WebDriver BiDi instead of WebDriver Classic. Firefox MCP now exclusively uses commands and events from WebDriver BiDi.
+- The Claude plugin is renamed to `firefox-mcp`, with `/firefox-mcp:*` slash commands, and runs `@mozilla/firefox-mcp`. The troubleshoot plugin is renamed to `firefox-mcp-troubleshoot`. The old `firefox-devtools-mcp` plugin still runs the same server, but without skills, agents and commands. The plugin README explains how to switch
+
+## [0.11.0] - 2026-11-19
+
+### Added
+- `list_extensions` is now in the `webextension` module, so the public package has it too. It moved from the Mozilla-internal `privileged` module, uses the WebDriver BiDi `webExtension.moz:listExtensions` command, and no longer needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`. It does not list hidden extensions, and the `isSystem` filter is removed
+- Snapshots now include elements inside open shadow roots, so elements of web components get a UID. Slotted elements show up at their slot, and their text is taken from what is rendered
+- Clicks, fills, key presses and `evaluate_script` now work on UIDs inside same-origin iframes, and the snapshot no longer drops the elements of such frames
+- Snapshots show the label, type and checked state of form controls. Password values are never included
+- `fill_by_uid` on a select now picks options by value or visible text, and replaces the selection of a multiple select. An unknown or disabled option is an error that lists the available options
+
+### Fixed
+- `fill_by_uid` now replaces the value of a field whose page writes its own value back on focus, for example a controlled React input, instead of appending to it. Filling with an empty string now clears the field
+- Dialogs (`alert`, `confirm`, `prompt`) now stay open until `accept_dialog` or `dismiss_dialog` is called, instead of being closed automatically
+- `accept_dialog` without `promptText` on a prompt now accepts its default value
+
+### Changed
+- The project is renamed to Firefox MCP. The npm package is now `@mozilla/firefox-mcp`, with the `firefox-mcp` bin, and the repository is now https://github.com/mozilla/firefox-mcp. The same build is still published as `@mozilla/firefox-devtools-mcp`, with the `firefox-devtools-mcp` bin, so existing setups keep working. Both packages can be installed globally side by side
+- The Mozilla-internal package is renamed to `@mozilla/firefox-mcp-moz`, with the `firefox-mcp-moz` bin. `@mozilla/firefox-devtools-mcp-moz` is not published anymore
+- The README and the Gemini extension now use `firefox` as the MCP server key, so tool names become `mcp__firefox__navigate_page` instead of `mcp__firefox-devtools__navigate_page` in new setups. Existing manual configs keep their own key. Gemini CLI users get the `mcp_firefox_*` tool names after `gemini extensions update`
+- The Gemini extension is renamed to `firefox-mcp`. Gemini CLI updates it in place and keeps its settings
+- The Claude Desktop bundle is now `firefox-mcp-<version>.mcpb`, shown as "Firefox MCP"
+- Local data moves from `~/.firefox-devtools-mcp` to `~/.firefox-mcp` at startup. The `firefox_devtools_mcp_profile` profile folder becomes `firefox_mcp_profile`, and the profile marker becomes `.firefox-mcp`. The old names are still recognized. `DEBUG=firefox-mcp` enables debug logs, next to `DEBUG=firefox-devtools`
+- Tool calls that could be blocked by open dialogs now return as soon as a dialog opens, with an error that describes the dialog and points to `accept_dialog` and `dismiss_dialog`. While a dialog is open, these tools are refused with the same error, and tools that close or restart Firefox are refused while any tab has a dialog open
+- The dialog tools now use WebDriver BiDi instead of WebDriver Classic
 
 ## [0.10.7] - 2026-10-28
 
