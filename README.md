@@ -5,9 +5,8 @@ English | [简体中文](README.zh-CN.md)
 [![CI](https://github.com/LTHPKBTE/firefox-devtools-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/LTHPKBTE/firefox-devtools-mcp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](#license)
 
-Model Context Protocol server that lets AI agents use Firefox. It supports agentic browsing and
-agent-assisted web development through WebDriver BiDi, with tools for pages, snapshots, network,
-console, debugging, profiler and Android.
+Model Context Protocol (MCP) server that lets AI agents control and inspect Firefox over WebDriver
+BiDi, with tools for pages, snapshots, network, console, debugging, profiler, and Android.
 
 > **Note**: Independent fork of [mozilla/firefox-mcp](https://github.com/mozilla/firefox-mcp)
 > (formerly `mozilla/firefox-devtools-mcp`) with unlocked internal modules and prebuilt
@@ -25,16 +24,16 @@ console, debugging, profiler and Android.
 
 Compared to the upstream `@mozilla/firefox-mcp` package:
 
-- **All-tools build**: `prefs`, `privileged`, `launch`, `bidi` and `stealth` are compiled into
-  the Mozilla build entry point (`src/index.moz.ts`). Upstream's public npm package strips the
-  internal modules. The fork still defaults to the `basic` preset; select the wider modules with
-  `--tool-preset` or `--tools`.
+- **All-tools build**: `prefs`, `privileged`, `launch`, `bidi`, and `stealth` are compiled into
+  the Mozilla build entry point (`src/index.moz.ts`). Upstream's public npm package strips these
+  internal modules. This fork still defaults to the `basic` preset; pass `--tool-preset` or
+  `--tools` to enable additional modules.
 - **Built-in `stealth-cli`**: Binary patcher for `xul.dll` / `libxul.so` that makes
-  `navigator.webdriver` read `false` while automation is active.
+  `navigator.webdriver` return `false` while automation is active.
 - **Prebuilt distributions**: GitHub Release tarballs, `.mcpb` bundles for Claude Desktop, and CI
-  artifacts, with no npm account or local build required to install them.
+  artifacts, requiring no npm account or local build.
 
-The fork is distributed only through this repository's GitHub Releases and CI artifacts.
+This fork is distributed only through this repository's GitHub Releases and CI artifacts.
 `@mozilla/firefox-mcp` and `@mozilla/firefox-devtools-mcp` on npm are published by upstream and do
 not include the fork changes.
 
@@ -82,10 +81,10 @@ used by the integration tests, and `npm run build:all` builds both.
 
 ### Option D: CI artifact
 
-Every push to `main` uploads the build of that commit. Open the latest
+Every push to `main` uploads a build for that commit. Open the latest
 [CI run](https://github.com/LTHPKBTE/firefox-devtools-mcp/actions/workflows/ci.yml), download the
-`firefox-mcp-package` artifact and unpack it. The layout matches the tarball above (`dist/`,
-`package.json`, both READMEs and licenses):
+`firefox-mcp-package` artifact, and unpack it. The layout matches the tarball above (`dist/`,
+`package.json`, both READMEs, and licenses):
 
 ```bash
 npm install --omit=dev
@@ -94,12 +93,12 @@ npm install --omit=dev
 
 ## Client configuration
 
-The server communicates over `stdio`. Replace `/path/to/dist/index.js` with the absolute path of
+The server communicates over `stdio`. Replace `/path/to/dist/index.js` with the absolute path to
 your local build or extracted release.
 
 ### JSON configuration
 
-Claude Desktop, Cursor, Cline and other MCP clients:
+Claude Desktop, Cursor, Cline, and other MCP clients:
 
 ```json
 {
@@ -118,8 +117,8 @@ Claude Desktop, Cursor, Cline and other MCP clients:
 }
 ```
 
-The `firefox` server key exposes tools such as `mcp__firefox__navigate_page`. Existing manual
-configurations may keep their own key.
+The `firefox` server key prefixes tool names as `mcp__firefox__navigate_page`. If you already have
+a manual configuration, you can keep your existing server key.
 
 *Windows*: use forward slashes (`C:/tools/dist/index.js`) or escaped backslashes in paths.
 
@@ -136,7 +135,7 @@ npx @modelcontextprotocol/inspector node /path/to/dist/index.js --headless --vie
 ```
 
 Then try `list_pages`, `navigate_page`, `take_snapshot` followed by `click_by_uid` or
-`fill_by_uid`, `list_network_requests`, `screenshot_page` and `list_console_messages`.
+`fill_by_uid`, `list_network_requests`, `screenshot_page`, and `list_console_messages`.
 
 ---
 
@@ -144,19 +143,19 @@ Then try `list_pages`, `navigate_page`, `take_snapshot` followed by `click_by_ui
 
 ### Connect to an existing Firefox
 
-`--connect-existing` attaches the agent to a running browser session, including cookies, logins
+`--connect-existing` attaches the agent to a running browser session, including cookies, logins,
 and open tabs.
 
 1. To keep Firefox closer to a regular browsing profile, set
-   `remote.prefs.recommended = false` under `about:config` or in the target profile's `user.js`.
-   This preference is applied by Firefox when it starts with automation enabled; it is not
-   applied retroactively to a running browser.
+   `remote.prefs.recommended = false` in `about:config` or in the target profile's `user.js`.
+   Firefox reads this setting only when starting with automation enabled; it does not apply
+   retroactively to an already-running browser.
 2. Start Firefox with both remote-control flags:
    - Standard mode:
      ```bash
      firefox --marionette --remote-debugging-port -p focusmanager.testmode=false
      ```
-   - With browser chrome access, required for the `mozilla` preset:
+   - With browser chrome access (required for the `mozilla` preset):
      ```bash
      firefox --marionette --remote-debugging-port -p focusmanager.testmode=false --remote-allow-system-access
      ```
@@ -167,9 +166,9 @@ and open tabs.
 
 Both `--marionette` and `--remote-debugging-port` are required: the server needs WebDriver Classic
 for the session handshake and WebDriver BiDi for commands and events. If Firefox is already
-running with the same profile, the command only opens another window and the flags are ignored.
+running with the same profile, the command only opens another window and ignores the flags.
 
-A dedicated profile keeps everyday browsing separate. Firefox runs one process per profile:
+To keep everyday browsing separate, use a dedicated profile. Firefox runs one process per profile:
 
 ```bash
 firefox -CreateProfile firefox-mcp
@@ -177,22 +176,22 @@ firefox -P firefox-mcp --marionette --remote-debugging-port
 ```
 
 Call `close_firefox_session` when finished to release the connection without closing Firefox.
-A `--connect-existing` session also releases Firefox after `--idle-timeout` seconds without tool
-calls, 1800 by default.
+A `--connect-existing` session also disconnects after `--idle-timeout` seconds without tool
+calls (1800 by default).
 
 > **Warning**: Do not leave Marionette enabled during normal browsing. It sets
-> `navigator.webdriver = true` and changes other browser fingerprint signals, which can trigger
+> `navigator.webdriver = true` and alters other browser fingerprint signals, which can trigger
 > bot detection on sites protected by Cloudflare, Akamai, etc. Restart Firefox without the flags
 > when finished, or apply the `stealth` patch below.
 
 ### Hiding the WebDriver flag (stealth)
 
-`navigator.webdriver` is produced in C++. `stealth-cli` patches the browser's shared library
+`navigator.webdriver` is implemented in C++. `stealth-cli` patches the browser's shared library
 (`xul.dll` on Windows, `libxul.so` on Linux) so the native getter returns `false` while Firefox is
-under automation, and backs up the original library first.
+under automation, backing up the original library first.
 
-Run it from an elevated terminal with every browser process using that install closed. Writing a
-loaded library on Windows fails with a busy-file error.
+Run it from an elevated terminal with all browser processes using that installation closed. On
+Windows, writing to a loaded library fails with a busy-file error.
 
 ```bash
 # Check status
@@ -209,15 +208,15 @@ node dist/stealth-cli.js prune --dry-run
 node dist/stealth-cli.js prune
 ```
 
-The commands above use the Release layout (`dist/`). In a local `build:moz` checkout the bundle is
+The commands above use the Release layout (`dist/`). In a local `build:moz` checkout, the bundle is
 under `dist.moz/`. Inside an MCP session, the same operations are available as
-`get_stealth_status`, `patch_navigator_webdriver` and `restore_navigator_webdriver` from the
+`get_stealth_status`, `patch_navigator_webdriver`, and `restore_navigator_webdriver` from the
 `stealth` module, which is part of the `all` preset.
 
 Backups and records live under `~/.firefox-mcp/stealth/backups/`. A browser update replaces the
 library and reports `unrecognized` until a signature exists for the new build; it never restores
-an old library over the new install. See [docs/stealth.md](docs/stealth.md) for the written bytes,
-signature rules, record fields and measured behavior.
+an old library over a newer install. See [docs/stealth.md](docs/stealth.md) for the written bytes,
+signature rules, record fields, and measured behavior.
 
 ### Firefox for Android
 
@@ -225,7 +224,7 @@ Use `--android-device` to automate Firefox on an attached Android device. Requir
 `PATH`; geckodriver is managed automatically.
 
 > **Warning**: Android mode wipes all data of the target app before every session. Tabs,
-> history, bookmarks, passwords, cookies and settings are lost. geckodriver runs
+> history, bookmarks, passwords, cookies, and settings are lost. geckodriver runs
 > `adb shell pm clear <package>` when creating the session, then uses its own temporary profile.
 > Install a build dedicated to automation rather than automating your everyday mobile browser.
 
@@ -248,15 +247,15 @@ Port forwarding between host and device is handled by geckodriver.
 ### Saving bulky output to disk
 
 Several tools accept `saveTo` to write large results to a file instead of returning them inline.
-See [docs/tools.md](docs/tools.md#tools-that-accept-saveto) for the list. `saveTo` takes:
+See [docs/tools.md](docs/tools.md#tools-that-accept-saveto) for the list. `saveTo` accepts:
 
 - a file path, relative to the current working directory or absolute within `~/.firefox-mcp/output`,
-  with parent directories created as needed;
+  creating parent directories as needed;
 - an existing directory, where a timestamped file is generated;
 - `true`, to generate a timestamped file under `~/.firefox-mcp/output/`.
 
-The response returns the path and byte size. Saved files always hold the full, untruncated data.
-Text-producing tools also accept `preview` to return a character-limited excerpt inline.
+The response returns the file path and byte size while writing the complete, untruncated data to
+disk. Text tools also accept `preview` to return a character-limited excerpt inline.
 
 ```javascript
 screenshot_page({ saveTo: "page.png" })
@@ -265,8 +264,8 @@ list_network_requests({ urlContains: "api", saveTo: "network.json" })
 evaluate_script({ function: "() => performance.getEntries()", saveTo: true, preview: 2000 })
 ```
 
-By default save paths are restricted to the current working directory and `~/.firefox-mcp`.
-Paths into Firefox profiles, or into files the server reads back, are refused.
+By default, save paths are restricted to the current working directory and `~/.firefox-mcp`.
+Paths pointing into Firefox profiles, or into files the server reads back, are rejected.
 `--unrestricted-save-paths` lifts these restrictions and lets the agent write anywhere the server
 process can reach.
 
@@ -282,10 +281,10 @@ Flags and their environment-variable equivalents:
 - `--auto-profile`: use a persistent profile under `~/.firefox-mcp/` (`AUTO_PROFILE=true`).
 - `--profile-path <path>`: use a specific profile directory. Firefox runs in a
   `firefox_mcp_profile` subfolder marked with a `.firefox-mcp` file; pointing at a marked profile
-  reuses it directly. A legacy `firefox_devtools_mcp_profile` folder and `.firefox-devtools-mcp`
-  marker are still recognized and migrated.
+  reuses it directly. Legacy `firefox_devtools_mcp_profile` folders and `.firefox-devtools-mcp`
+  markers are still recognized and migrated.
 - `--firefox-arg <arg>`: extra Firefox argument, repeatable.
-- `--env KEY=VALUE`: environment variable for the launched Firefox, repeatable.
+- `--env KEY=VALUE`: environment variable for the launched Firefox process, repeatable.
 - `--start-url <url>`: open this URL on start (`START_URL`).
 - `--accept-insecure-certs`: ignore TLS errors (`ACCEPT_INSECURE_CERTS=true`).
 - `--connect-existing`: attach to a running Firefox (`CONNECT_EXISTING=true`).
@@ -314,21 +313,21 @@ Flags and their environment-variable equivalents:
 
 ### Tool modules and presets
 
-Tools are grouped into modules. Choose modules with `--tool-preset` or an explicit `--tools` list.
+Tools are grouped into modules. Select them with `--tool-preset` or an explicit `--tools` list.
 When both are given, `--tools` wins.
 
-- `slim`: minimum to browse and interact with pages.
+- `slim`: minimum set to browse and interact with pages.
 - `basic` (default): adds tools for regular browsing, including `evaluate_script`.
-- `developer`: adds `debugging`, `network`, `console` and `profiler`.
-- `mozilla`: adds `launch`, `prefs`, `privileged` and `bidi`.
+- `developer`: adds `debugging`, `network`, `console`, and `profiler`.
+- `mozilla`: adds `launch`, `prefs`, `privileged`, and `bidi`.
 - `all`: every module, including `stealth`.
 
 See [docs/tools.md](docs/tools.md#modules-and-presets) for the module list and generated tool
 reference. The default `basic` preset includes `evaluate_script`, which gives the agent arbitrary
 JavaScript execution in page contexts. See [SECURITY.md](SECURITY.md#tool-modules-and-presets)
-and use `--tool-preset slim` or an explicit `--tools` list to drop it.
+and use `--tool-preset slim` or an explicit `--tools` list to exclude it.
 
-The fork's all-tools build includes the modules upstream reserves for its Mozilla-internal build.
+The fork's all-tools build includes modules that upstream reserves for its Mozilla-internal build.
 `prefs` and `privileged` still require `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` in the launched browser.
 The upstream public npm package omits these modules even when requested.
 
@@ -368,7 +367,7 @@ Run only the unit suite with `npm run test:unit`. See [CONTRIBUTING.md](CONTRIBU
 
 - **Firefox binary not found**: pass `--firefox-path` with the executable path, for example
   `"/Applications/Firefox.app/Contents/MacOS/firefox"` on macOS.
-- **First run is slow**: geckodriver sets up the session on launch; later runs are faster.
+- **First run is slow**: geckodriver sets up the session on launch; subsequent runs are faster.
 - **Stale UIDs**: a UID stays valid until its element is removed or the page navigates. Take a
   fresh snapshot with `take_snapshot` when a UID tool reports it is gone.
 - **Windows `-32000 Connection closed`**: wrap the command with `cmd /c`:
@@ -377,8 +376,8 @@ Run only the unit suite with `npm run test:unit`. See [CONTRIBUTING.md](CONTRIBU
   "args": ["/c", "node", "C:\\tools\\dist\\index.js"]
   ```
 - **`stealth` reports `unrecognized` after a browser update**: the installed library is a new
-  build with no matching signature. The vendor file is already in place; a new signature entry is
-  required before patching again.
+  build with no matching signature yet. The updated browser library is already in place; a new
+  signature entry is needed before patching again.
 
 ## Uninstall
 
@@ -389,22 +388,22 @@ Run only the unit suite with `npm run test:unit`. See [CONTRIBUTING.md](CONTRIBU
    node dist/stealth-cli.js prune
    ```
    `prune` keeps the backup belonging to the installed original library, so run `restore` first
-   and remove `~/.firefox-mcp/stealth` manually if no backups should remain.
+   and remove `~/.firefox-mcp/stealth` manually if you do not want any backups left behind.
 2. Remove the `firefox` block from the MCP client configuration, or run
    `claude mcp remove firefox`.
 3. Delete the cloned or extracted repository directory and the server data directory:
    - Windows: `%USERPROFILE%\.firefox-mcp`
    - Linux/macOS: `~/.firefox-mcp`
 
-Server data used to live in `~/.firefox-devtools-mcp`. The first MCP server start moves that
-directory, including stealth backups and records, to `~/.firefox-mcp`. When the move cannot be
-completed, for example because a file is open, the legacy directory stays in use and the move is
-retried on the next start. The standalone `stealth` command uses the current directory when it
+Server data used to live in `~/.firefox-devtools-mcp`. On first start, the MCP server moves that
+directory—including stealth backups and records—to `~/.firefox-mcp`. If the move cannot be
+completed (for example, because a file is open), the legacy directory remains in use and the move
+is retried on the next start. The standalone `stealth` command uses the new directory when it
 exists and falls back to the legacy one otherwise.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for issue reporting, local development and tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for issue reporting, local development, and tests.
 
 ## License
 
